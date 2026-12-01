@@ -227,7 +227,7 @@ public sealed class PrayerTimeSyncBackgroundService : BackgroundService
 
             Fajr = ParseTime(timings, "Fajr"),
             Sunrise = ParseTime(timings, "Sunrise"),
-            Dhuhr = ParseTime(timings, "Dhuhr"),
+            Dhuhr = ParseTime(timings, "Dhuhr"), 
             Asr = ParseTime(timings, "Asr"),
             Maghrib = ParseTime(timings, "Maghrib"),
             Isha = ParseTime(timings, "Isha"),
