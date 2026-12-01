@@ -1,4 +1,5 @@
-﻿using Azon.Domain.Entities;
+﻿
+using Azon.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Azon.DAL.DAL;
@@ -24,8 +25,19 @@ public sealed class AppDbContext : DbContext
         modelBuilder.ApplyConfigurationsFromAssembly(
             typeof(AppDbContext).Assembly);
 
+        // Telegram User ID unique
         modelBuilder.Entity<User>()
-    .HasIndex(u => u.TelegramUserId)
-    .IsUnique();
+            .HasIndex(u => u.TelegramUserId)
+            .IsUnique();
+
+        // Bitta namoz uchun bitta notification log
+        modelBuilder.Entity<NotificationLog>()
+            .HasIndex(x => new
+            {
+                x.UserId,
+                x.PrayerDate,
+                x.PrayerType
+            })
+            .IsUnique();
     }
 }
