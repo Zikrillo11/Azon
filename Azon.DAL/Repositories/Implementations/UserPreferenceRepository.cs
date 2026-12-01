@@ -32,6 +32,7 @@ public class UserPreferenceRepository : IUserPreferenceRepository
     {
         return await _context.UserPreferences
             .AsNoTracking()
+            .Include(x => x.User)
             .ToListAsync();
     }
 
