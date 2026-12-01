@@ -134,6 +134,7 @@ public sealed class PrayerNotificationBackgroundService : BackgroundService
         }
     }
 
+
     private async Task TrySendAsync(
         long userId,
         long telegramUserId,
@@ -150,19 +151,43 @@ public sealed class PrayerNotificationBackgroundService : BackgroundService
         if (!enabled)
             return;
 
-        // Faqat namoz vaqti boshlanganidan keyingi bir daqiqada yuboriladi.
+        // Namoz vaqtidan keyingi 5 daqiqa ichida yuborish.
         if (currentTime < prayerTime ||
-            currentTime >= prayerTime.AddMinutes(1))
+            currentTime >= prayerTime.AddMinutes(5))
             return;
 
-        var alreadySent = userLogs.Any(x =>
+        var existingLog = userLogs.FirstOrDefault(x =>
             x.PrayerDate == prayerDate &&
-            x.PrayerType == prayerType &&
-            x.Status.ToString().Equals("Sent",
-                StringComparison.OrdinalIgnoreCase));
+            x.PrayerType == prayerType);
 
-        if (alreadySent)
+        if (existingLog?.Status is NotificationStatus.Sent
+            or NotificationStatus.Cancelled)
             return;
+
+        NotificationLog log;
+
+        if (existingLog is null)
+        {
+            log = new NotificationLog
+            {
+                UserId = userId,
+                PrayerDate = prayerDate,
+                PrayerType = prayerType,
+                Status = NotificationStatus.Pending
+            };
+
+            log = await logRepository.CreateAsync(log);
+            userLogs.Add(log);
+        }
+        else
+        {
+            log = existingLog;
+            log.Status = NotificationStatus.Pending;
+            log.ErrorMessage = null;
+            log.SentAtUtc = null;
+
+            await logRepository.UpdateAsync(log);
+        }
 
         try
         {
@@ -171,40 +196,37 @@ public sealed class PrayerNotificationBackgroundService : BackgroundService
                 "Namozingizni ado etishni unutmang.";
 
             await _telegram.SendMessageAsync(
-                telegramUserId, message, cancellationToken);
+                telegramUserId,
+                message,
+                cancellationToken);
 
-            var log = new NotificationLog
-            {
-                UserId = userId,
-                PrayerDate = prayerDate,
-                PrayerType = prayerType,
-                Status = ParseStatus("Sent")
-            };
+            log.Status = NotificationStatus.Sent;
+            log.SentAtUtc = DateTime.UtcNow;
+            log.ErrorMessage = null;
 
-            await logRepository.CreateAsync(log);
-            userLogs.Add(log);
+            await logRepository.UpdateAsync(log);
 
             _logger.LogInformation(
-                "Prayer notification sent. UserId: {UserId}, Prayer: {Prayer}",
+                "Notification sent. UserId: {UserId}, Prayer: {Prayer}",
                 userId, prayerType);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
         {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            log.Status = NotificationStatus.Failed;
+            log.ErrorMessage = ex.Message.Length > 1000
+                ? ex.Message[..1000]
+                : ex.Message;
+
+            await logRepository.UpdateAsync(log);
+
             _logger.LogError(ex,
-                "Failed to send {Prayer} notification to user {UserId}.",
-                prayerType, userId);
-
-            var failedLog = new NotificationLog
-            {
-                UserId = userId,
-                PrayerDate = prayerDate,
-                PrayerType = prayerType,
-                Status = ParseStatus("Failed"),
-                ErrorMessage = ex.Message
-            };
-
-            await logRepository.CreateAsync(failedLog);
-            userLogs.Add(failedLog);
+                "Notification failed. UserId: {UserId}, Prayer: {Prayer}",
+                userId, prayerType);
         }
     }
 

@@ -1,16 +1,19 @@
 
+using System.Security.Claims;
+using System.Text;
+using System.Threading.RateLimiting;
+
+using Azon.API.BackgroundServices;
 using Azon.BLL;
 using Azon.BLL.Interfaces;
 using Azon.BLL.Services;
 using Azon.DAL.DAL;
 using Azon.Shared.Settings;
+
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using System.Security.Claims;
-using System.Text;
-using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -79,25 +82,26 @@ builder.Services
     })
     .AddJwtBearer(options =>
     {
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidIssuer = jwtSettings.Issuer,
+        options.TokenValidationParameters =
+            new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidIssuer = jwtSettings.Issuer,
 
-            ValidateAudience = true,
-            ValidAudience = jwtSettings.Audience,
+                ValidateAudience = true,
+                ValidAudience = jwtSettings.Audience,
 
-            ValidateLifetime = true,
+                ValidateLifetime = true,
 
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(jwtSettings.SecretKey)),
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(
+                    Encoding.UTF8.GetBytes(jwtSettings.SecretKey)),
 
-            ClockSkew = TimeSpan.FromSeconds(30),
+                ClockSkew = TimeSpan.FromSeconds(30),
 
-            NameClaimType = ClaimTypes.Name,
-            RoleClaimType = ClaimTypes.Role
-        };
+                NameClaimType = ClaimTypes.Name,
+                RoleClaimType = ClaimTypes.Role
+            };
     });
 
 builder.Services.AddAuthorization();
@@ -148,6 +152,9 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services.AddBusinessLogic();
 
+// ========================================
+// TELEGRAM HTTP CLIENT
+// ========================================
 
 builder.Services.AddHttpClient<
     ITelegramMessageSender,
@@ -157,14 +164,30 @@ builder.Services.AddHttpClient<
     });
 
 // ========================================
+// ALADHAN HTTP CLIENT
+// ========================================
+
+builder.Services.AddHttpClient("AlAdhan", client =>
+{
+    client.BaseAddress = new Uri("https://api.aladhan.com/");
+    client.Timeout = TimeSpan.FromSeconds(30);
+});
+
+// ========================================
 // API + SWAGGER
 // ========================================
 
 builder.Services.AddControllers();
 
 builder.Services.AddEndpointsApiExplorer();
-
 builder.Services.AddSwaggerGen();
+
+// ========================================
+// BACKGROUND SERVICES
+// ========================================
+
+builder.Services.AddHostedService<PrayerNotificationBackgroundService>();
+builder.Services.AddHostedService<PrayerTimeSyncBackgroundService>();
 
 // ========================================
 // BUILD APPLICATION
