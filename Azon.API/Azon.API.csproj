@@ -30,9 +30,4 @@
     <ProjectReference Include="..\Azon.Shared\Azon.Shared.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Folder Include="Middleware\" />
-    <Folder Include="Extensions\" />
-  </ItemGroup>
-
 </Project>

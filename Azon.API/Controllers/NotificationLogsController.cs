@@ -1,6 +1,7 @@
 ﻿
 using Azon.BLL.Interfaces;
 using Azon.Shared.DTOs.NotificationLogDTOs;
+using Azon.Shared.Responses;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -12,12 +13,12 @@ namespace Azon.API.Controllers;
 [Authorize]
 public class NotificationLogsController : ControllerBase
 {
-    private readonly INotificationLogService _notificationLogService;
+    private readonly INotificationLogService _service;
 
     public NotificationLogsController(
         INotificationLogService notificationLogService)
     {
-        _notificationLogService = notificationLogService;
+        _service = notificationLogService;
     }
 
     private bool IsAdmin => User.IsInRole("Admin");
@@ -25,81 +26,87 @@ public class NotificationLogsController : ControllerBase
     private long CurrentUserId =>
         long.TryParse(
             User.FindFirstValue(ClaimTypes.NameIdentifier),
-            out var userId)
-                ? userId
-                : 0;
+            out var userId) ? userId : 0;
 
-    // Faqat log egasi yoki Admin ko‘ra oladi.
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetById(long id)
     {
-        var log = await _notificationLogService.GetByIdAsync(id);
+        var log = await _service.GetByIdAsync(id);
 
         if (log is null)
-            return NotFound();
+            return NotFound(ApiResponse<object>.Fail(
+                "Bildirishnoma tarixi topilmadi."));
 
         if (!IsAdmin && log.UserId != CurrentUserId)
             return Forbid();
 
-        return Ok(log);
+        return Ok(ApiResponse<object>.Ok(
+            log, "Bildirishnoma tarixi olindi."));
     }
 
-    // Foydalanuvchi faqat o‘z loglarini ko‘radi.
     [HttpGet("user/{userId:long}")]
     public async Task<IActionResult> GetByUserId(long userId)
     {
         if (!IsAdmin && userId != CurrentUserId)
             return Forbid();
 
-        var logs = await _notificationLogService.GetByUserIdAsync(userId);
-        return Ok(logs);
+        var logs = await _service.GetByUserIdAsync(userId);
+
+        return Ok(ApiResponse<object>.Ok(
+            logs, "Bildirishnomalar tarixi olindi."));
     }
 
-    // Barcha pending bildirishnomalarni faqat Admin ko‘radi.
     [Authorize(Roles = "Admin")]
     [HttpGet("pending/{date}")]
-    public async Task<IActionResult> GetPendingNotifications(DateOnly date)
+    public async Task<IActionResult> GetPendingNotifications(
+        DateOnly date)
     {
-        var notifications = await _notificationLogService
-            .GetPendingNotificationsAsync(date);
+        var notifications =
+            await _service.GetPendingNotificationsAsync(date);
 
-        return Ok(notifications);
+        return Ok(ApiResponse<object>.Ok(
+            notifications, "Kutilayotgan bildirishnomalar olindi."));
     }
 
-    // Log yaratish hozircha faqat Admin uchun.
     [Authorize(Roles = "Admin")]
     [HttpPost]
     public async Task<IActionResult> Create(
         [FromBody] NotificationLogForCreateDto dto)
     {
-        var log = await _notificationLogService.CreateAsync(dto);
-        return Ok(log);
+        var log = await _service.CreateAsync(dto);
+
+        return StatusCode(
+            StatusCodes.Status201Created,
+            ApiResponse<object>.Ok(
+                log, "Bildirishnoma tarixi yaratildi."));
     }
 
-    // Logni faqat Admin yangilaydi.
     [Authorize(Roles = "Admin")]
     [HttpPut]
     public async Task<IActionResult> Update(
         [FromBody] NotificationLogForUpdateDto dto)
     {
-        var log = await _notificationLogService.UpdateAsync(dto);
+        var log = await _service.UpdateAsync(dto);
 
         if (log is null)
-            return NotFound();
+            return NotFound(ApiResponse<object>.Fail(
+                "Yangilanadigan bildirishnoma tarixi topilmadi."));
 
-        return Ok(log);
+        return Ok(ApiResponse<object>.Ok(
+            log, "Bildirishnoma tarixi yangilandi."));
     }
 
-    // Logni faqat Admin o‘chiradi.
     [Authorize(Roles = "Admin")]
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Delete(long id)
     {
-        var deleted = await _notificationLogService.DeleteAsync(id);
+        var deleted = await _service.DeleteAsync(id);
 
         if (!deleted)
-            return NotFound();
+            return NotFound(ApiResponse<object>.Fail(
+                "O'chiriladigan bildirishnoma tarixi topilmadi."));
 
-        return NoContent();
+        return Ok(ApiResponse<object>.Ok(
+            true, "Bildirishnoma tarixi o'chirildi."));
     }
 }

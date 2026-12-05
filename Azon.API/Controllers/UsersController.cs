@@ -1,6 +1,7 @@
 ﻿
 using Azon.BLL.Interfaces;
 using Azon.Shared.DTOs.UserDTOs;
+using Azon.Shared.Responses;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -22,7 +23,9 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> GetAll()
     {
         var users = await _userService.GetAllAsync();
-        return Ok(users);
+
+        return Ok(ApiResponse<object>.Ok(
+            users, "Foydalanuvchilar muvaffaqiyatli olindi."));
     }
 
     [HttpGet("{id:long}")]
@@ -31,9 +34,11 @@ public class UsersController : ControllerBase
         var user = await _userService.GetByIdAsync(id);
 
         if (user is null)
-            return NotFound();
+            return NotFound(ApiResponse<object>.Fail(
+                "Foydalanuvchi topilmadi."));
 
-        return Ok(user);
+        return Ok(ApiResponse<object>.Ok(
+            user, "Foydalanuvchi muvaffaqiyatli olindi."));
     }
 
     [HttpGet("telegram/{telegramUserId:long}")]
@@ -44,9 +49,11 @@ public class UsersController : ControllerBase
             .GetByTelegramUserIdAsync(telegramUserId);
 
         if (user is null)
-            return NotFound();
+            return NotFound(ApiResponse<object>.Fail(
+                "Telegram foydalanuvchisi topilmadi."));
 
-        return Ok(user);
+        return Ok(ApiResponse<object>.Ok(
+            user, "Telegram foydalanuvchisi muvaffaqiyatli olindi."));
     }
 
     [HttpPost]
@@ -54,7 +61,11 @@ public class UsersController : ControllerBase
         [FromBody] UserForCreateDto dto)
     {
         var user = await _userService.CreateAsync(dto);
-        return Ok(user);
+
+        return StatusCode(
+            StatusCodes.Status201Created,
+            ApiResponse<object>.Ok(
+                user, "Foydalanuvchi muvaffaqiyatli yaratildi."));
     }
 
     [HttpPut]
@@ -64,9 +75,11 @@ public class UsersController : ControllerBase
         var user = await _userService.UpdateAsync(dto);
 
         if (user is null)
-            return NotFound();
+            return NotFound(ApiResponse<object>.Fail(
+                "Yangilanadigan foydalanuvchi topilmadi."));
 
-        return Ok(user);
+        return Ok(ApiResponse<object>.Ok(
+            user, "Foydalanuvchi muvaffaqiyatli yangilandi."));
     }
 
     [HttpDelete("{id:long}")]
@@ -75,8 +88,10 @@ public class UsersController : ControllerBase
         var deleted = await _userService.DeleteAsync(id);
 
         if (!deleted)
-            return NotFound();
+            return NotFound(ApiResponse<object>.Fail(
+                "O'chiriladigan foydalanuvchi topilmadi."));
 
-        return NoContent();
+        return Ok(ApiResponse<object>.Ok(
+            true, "Foydalanuvchi muvaffaqiyatli o'chirildi."));
     }
 }

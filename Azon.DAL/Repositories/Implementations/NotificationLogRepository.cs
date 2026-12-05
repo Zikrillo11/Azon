@@ -1,4 +1,5 @@
-﻿using Azon.DAL.DAL;
+﻿
+using Azon.DAL.DAL;
 using Azon.DAL.Repositories.Interfaces;
 using Azon.Domain.Entities;
 using Azon.Domain.Enums;
@@ -22,7 +23,8 @@ public class NotificationLogRepository : INotificationLogRepository
             .FirstOrDefaultAsync(x => x.Id == id);
     }
 
-    public async Task<IEnumerable<NotificationLog>> GetByUserIdAsync(long userId)
+    public async Task<IEnumerable<NotificationLog>> GetByUserIdAsync(
+        long userId)
     {
         return await _context.NotificationLogs
             .AsNoTracking()
@@ -31,7 +33,8 @@ public class NotificationLogRepository : INotificationLogRepository
             .ToListAsync();
     }
 
-    public async Task<IEnumerable<NotificationLog>> GetPendingNotificationsAsync(DateOnly date)
+    public async Task<IEnumerable<NotificationLog>>
+        GetPendingNotificationsAsync(DateOnly date)
     {
         return await _context.NotificationLogs
             .AsNoTracking()
@@ -61,7 +64,8 @@ public class NotificationLogRepository : INotificationLogRepository
 
     public async Task<bool> DeleteAsync(long id)
     {
-        var notificationLog = await _context.NotificationLogs.FindAsync(id);
+        var notificationLog = await _context.NotificationLogs
+            .FindAsync(id);
 
         if (notificationLog is null)
             return false;
@@ -70,5 +74,22 @@ public class NotificationLogRepository : INotificationLogRepository
         await _context.SaveChangesAsync();
 
         return true;
+    }
+
+    public async Task<bool> TryClaimAsync(
+        long userId,
+        DateOnly prayerDate,
+        int prayerType)
+    {
+        var affectedRows = await _context.Database.ExecuteSqlInterpolatedAsync($@"
+            INSERT INTO ""NotificationLogs""
+                (""UserId"", ""PrayerDate"", ""PrayerType"", ""Status"")
+            VALUES
+                ({userId}, {prayerDate}, {prayerType}, {(int)NotificationStatus.Pending})
+            ON CONFLICT (""UserId"", ""PrayerDate"", ""PrayerType"")
+            DO NOTHING;
+        ");
+
+        return affectedRows > 0;
     }
 }

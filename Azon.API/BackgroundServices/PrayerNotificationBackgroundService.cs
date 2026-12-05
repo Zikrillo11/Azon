@@ -15,8 +15,16 @@ public sealed class PrayerNotificationBackgroundService : BackgroundService
     private readonly ITelegramMessageSender _telegram;
     private readonly ILogger<PrayerNotificationBackgroundService> _logger;
 
+    private static readonly SemaphoreSlim ProcessingLock = new(1, 1);
+
     private static readonly TimeZoneInfo UzbekistanTimeZone =
         TimeZoneInfo.FindSystemTimeZoneById("Asia/Tashkent");
+
+    private static readonly TimeSpan CheckInterval =
+        TimeSpan.FromSeconds(30);
+
+    private static readonly TimeSpan NotificationWindow =
+        TimeSpan.FromMinutes(5);
 
     public PrayerNotificationBackgroundService(
         IServiceScopeFactory scopeFactory,
@@ -28,51 +36,87 @@ public sealed class PrayerNotificationBackgroundService : BackgroundService
         _logger = logger;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task ExecuteAsync(
+        CancellationToken stoppingToken)
     {
-        _logger.LogInformation("Prayer notification service started.");
+        _logger.LogInformation(
+            "Prayer notification service started.");
 
-        while (!stoppingToken.IsCancellationRequested)
+        using var timer = new PeriodicTimer(CheckInterval);
+
+        try
         {
-            try
+            do
             {
-                await ProcessNotificationsAsync(stoppingToken);
+                try
+                {
+                    await ProcessNotificationsAsync(stoppingToken);
+                }
+                catch (OperationCanceledException)
+                    when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(
+                        ex,
+                        "Prayer notification processing failed.");
+                }
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Prayer notification processing failed.");
-            }
-
-            await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
+            while (await timer.WaitForNextTickAsync(stoppingToken));
+        }
+        catch (OperationCanceledException)
+            when (stoppingToken.IsCancellationRequested)
+        {
+            // Application is shutting down.
         }
 
-        _logger.LogInformation("Prayer notification service stopped.");
+        _logger.LogInformation(
+            "Prayer notification service stopped.");
     }
 
-    private async Task ProcessNotificationsAsync(CancellationToken cancellationToken)
+    private async Task ProcessNotificationsAsync(
+        CancellationToken cancellationToken)
+    {
+        await ProcessingLock.WaitAsync(cancellationToken);
+
+        try
+        {
+            await ProcessNotificationsCoreAsync(cancellationToken);
+        }
+        finally
+        {
+            ProcessingLock.Release();
+        }
+    }
+
+    private async Task ProcessNotificationsCoreAsync(
+        CancellationToken cancellationToken)
     {
         var localNow = TimeZoneInfo.ConvertTimeFromUtc(
-            DateTime.UtcNow, UzbekistanTimeZone);
+            DateTime.UtcNow,
+            UzbekistanTimeZone);
 
         var prayerDate = DateOnly.FromDateTime(localNow);
         var currentTime = TimeOnly.FromDateTime(localNow);
 
-        using var scope = _scopeFactory.CreateScope();
+        await using var scope = _scopeFactory.CreateAsyncScope();
 
         var preferenceRepository =
-            scope.ServiceProvider.GetRequiredService<IUserPreferenceRepository>();
+            scope.ServiceProvider
+                .GetRequiredService<IUserPreferenceRepository>();
 
         var prayerTimeRepository =
-            scope.ServiceProvider.GetRequiredService<IPrayerTimeRepository>();
+            scope.ServiceProvider
+                .GetRequiredService<IPrayerTimeRepository>();
 
         var notificationLogRepository =
-            scope.ServiceProvider.GetRequiredService<INotificationLogRepository>();
+            scope.ServiceProvider
+                .GetRequiredService<INotificationLogRepository>();
 
-        var preferences = await preferenceRepository.GetAllAsync();
+        var preferences =
+            await preferenceRepository.GetAllAsync();
 
         foreach (var preference in preferences)
         {
@@ -89,51 +133,84 @@ public sealed class PrayerNotificationBackgroundService : BackgroundService
             }
 
             var prayerTimes = await prayerTimeRepository
-                .GetByCityAndDateAsync(preference.CityId, prayerDate);
+                .GetByCityAndDateAsync(
+                    preference.CityId,
+                    prayerDate);
 
             if (prayerTimes is null)
                 continue;
 
             var userLogs = (await notificationLogRepository
-                .GetByUserIdAsync(user.Id)).ToList();
+                .GetByUserIdAsync(user.Id))
+                .Where(x => x.PrayerDate == prayerDate)
+                .ToList();
 
             await TrySendAsync(
-                user.Id, user.TelegramUserId, prayerDate,
-                PrayerType.Fajr, prayerTimes.Fajr,
+                user.Id,
+                user.TelegramUserId,
+                prayerDate,
+                PrayerType.Fajr,
+                prayerTimes.Fajr,
                 preference.FajrNotificationEnabled,
-                "Bomdod", currentTime, userLogs,
-                notificationLogRepository, cancellationToken);
+                "Bomdod",
+                currentTime,
+                userLogs,
+                notificationLogRepository,
+                cancellationToken);
 
             await TrySendAsync(
-                user.Id, user.TelegramUserId, prayerDate,
-                PrayerType.Dhuhr, prayerTimes.Dhuhr,
+                user.Id,
+                user.TelegramUserId,
+                prayerDate,
+                PrayerType.Dhuhr,
+                prayerTimes.Dhuhr,
                 preference.DhuhrNotificationEnabled,
-                "Peshin", currentTime, userLogs,
-                notificationLogRepository, cancellationToken);
+                "Peshin",
+                currentTime,
+                userLogs,
+                notificationLogRepository,
+                cancellationToken);
 
             await TrySendAsync(
-                user.Id, user.TelegramUserId, prayerDate,
-                PrayerType.Asr, prayerTimes.Asr,
+                user.Id,
+                user.TelegramUserId,
+                prayerDate,
+                PrayerType.Asr,
+                prayerTimes.Asr,
                 preference.AsrNotificationEnabled,
-                "Asr", currentTime, userLogs,
-                notificationLogRepository, cancellationToken);
+                "Asr",
+                currentTime,
+                userLogs,
+                notificationLogRepository,
+                cancellationToken);
 
             await TrySendAsync(
-                user.Id, user.TelegramUserId, prayerDate,
-                PrayerType.Maghrib, prayerTimes.Maghrib,
+                user.Id,
+                user.TelegramUserId,
+                prayerDate,
+                PrayerType.Maghrib,
+                prayerTimes.Maghrib,
                 preference.MaghribNotificationEnabled,
-                "Shom", currentTime, userLogs,
-                notificationLogRepository, cancellationToken);
+                "Shom",
+                currentTime,
+                userLogs,
+                notificationLogRepository,
+                cancellationToken);
 
             await TrySendAsync(
-                user.Id, user.TelegramUserId, prayerDate,
-                PrayerType.Isha, prayerTimes.Isha,
+                user.Id,
+                user.TelegramUserId,
+                prayerDate,
+                PrayerType.Isha,
+                prayerTimes.Isha,
                 preference.IshaNotificationEnabled,
-                "Xufton", currentTime, userLogs,
-                notificationLogRepository, cancellationToken);
+                "Xufton",
+                currentTime,
+                userLogs,
+                notificationLogRepository,
+                cancellationToken);
         }
     }
-
 
     private async Task TrySendAsync(
         long userId,
@@ -151,18 +228,23 @@ public sealed class PrayerNotificationBackgroundService : BackgroundService
         if (!enabled)
             return;
 
-        // Namoz vaqtidan keyingi 5 daqiqa ichida yuborish.
+        // Namoz vaqtidan keyingi 5 daqiqa ichida yuboriladi.
         if (currentTime < prayerTime ||
-            currentTime >= prayerTime.AddMinutes(5))
+            currentTime >= prayerTime.Add(NotificationWindow))
+        {
             return;
+        }
 
         var existingLog = userLogs.FirstOrDefault(x =>
             x.PrayerDate == prayerDate &&
             x.PrayerType == prayerType);
 
+        // Yuborilgan yoki bekor qilingan xabar qayta yuborilmaydi.
         if (existingLog?.Status is NotificationStatus.Sent
             or NotificationStatus.Cancelled)
+        {
             return;
+        }
 
         NotificationLog log;
 
@@ -181,6 +263,7 @@ public sealed class PrayerNotificationBackgroundService : BackgroundService
         }
         else
         {
+            // Pending yoki Failed bo'lsa qayta urinish.
             log = existingLog;
             log.Status = NotificationStatus.Pending;
             log.ErrorMessage = null;
@@ -191,6 +274,8 @@ public sealed class PrayerNotificationBackgroundService : BackgroundService
 
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var message =
                 $"🕌 {prayerName} namozi vaqti bo‘ldi!\n\n" +
                 "Namozingizni ado etishni unutmang.";
@@ -208,7 +293,8 @@ public sealed class PrayerNotificationBackgroundService : BackgroundService
 
             _logger.LogInformation(
                 "Notification sent. UserId: {UserId}, Prayer: {Prayer}",
-                userId, prayerType);
+                userId,
+                prayerType);
         }
         catch (OperationCanceledException)
             when (cancellationToken.IsCancellationRequested)
@@ -218,23 +304,18 @@ public sealed class PrayerNotificationBackgroundService : BackgroundService
         catch (Exception ex)
         {
             log.Status = NotificationStatus.Failed;
+
             log.ErrorMessage = ex.Message.Length > 1000
                 ? ex.Message[..1000]
                 : ex.Message;
 
             await logRepository.UpdateAsync(log);
 
-            _logger.LogError(ex,
+            _logger.LogError(
+                ex,
                 "Notification failed. UserId: {UserId}, Prayer: {Prayer}",
-                userId, prayerType);
+                userId,
+                prayerType);
         }
-    }
-
-    private static NotificationStatus ParseStatus(string value)
-    {
-        return Enum.TryParse<NotificationStatus>(
-            value, true, out var status)
-            ? status
-            : NotificationStatus.Pending;
     }
 }
