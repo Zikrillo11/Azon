@@ -1,4 +1,5 @@
-﻿using Azon.Shared.DTOs.PrayerTimeDTOs;
+﻿
+using Azon.Shared.DTOs.PrayerTimeDTOs;
 
 namespace Azon.BLL.Interfaces;
 
@@ -17,4 +18,6 @@ public interface IPrayerTimeService
     Task<PrayerTimeForResultDto?> UpdateAsync(PrayerTimeForUpdateDto dto);
 
     Task<bool> DeleteAsync(long id);
+
+    Task<PrayerTimeForNextResultDto?> GetNextPrayerAsync(long cityId);
 }

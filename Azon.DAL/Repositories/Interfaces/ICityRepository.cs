@@ -1,4 +1,5 @@
-﻿using Azon.Domain.Entities;
+﻿
+using Azon.Domain.Entities;
 
 namespace Azon.DAL.Repositories.Interfaces;
 
