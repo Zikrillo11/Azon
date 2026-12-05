@@ -106,7 +106,7 @@ public class NotificationLogRepository : INotificationLogRepository
                 )
                 ON CONFLICT (""UserId"", ""PrayerDate"", ""PrayerType"")
                 DO UPDATE SET
-                    ""Status"" = {pendingStatus},
+                    ""Status"" = {pendingStatus}, 
                     ""ClaimedAtUtc"" = NOW() AT TIME ZONE 'UTC',
                     ""Attempts"" =
                         ""NotificationLogs"".""Attempts"" + 1,
