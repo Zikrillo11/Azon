@@ -115,7 +115,7 @@ public class NotificationLogRepository : INotificationLogRepository
                     ""NotificationLogs"".""Status"" = {failedStatus}
                     OR
                     (
-                        ""NotificationLogs"".""Status"" = {pendingStatus}
+                        ""NotificationLogs"".""Status"" = {pendingStatus} 
                         AND
                         (
                             ""NotificationLogs"".""ClaimedAtUtc"" IS NULL
