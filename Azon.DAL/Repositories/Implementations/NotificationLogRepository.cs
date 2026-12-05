@@ -79,16 +79,52 @@ public class NotificationLogRepository : INotificationLogRepository
     public async Task<bool> TryClaimAsync(
         long userId,
         DateOnly prayerDate,
-        int prayerType)
+        PrayerType prayerType)
     {
-        var affectedRows = await _context.Database.ExecuteSqlInterpolatedAsync($@"
-            INSERT INTO ""NotificationLogs""
-                (""UserId"", ""PrayerDate"", ""PrayerType"", ""Status"")
-            VALUES
-                ({userId}, {prayerDate}, {prayerType}, {(int)NotificationStatus.Pending})
-            ON CONFLICT (""UserId"", ""PrayerDate"", ""PrayerType"")
-            DO NOTHING;
-        ");
+        var pendingStatus = (int)NotificationStatus.Pending;
+        var failedStatus = (int)NotificationStatus.Failed;
+
+        var affectedRows = await _context.Database
+            .ExecuteSqlInterpolatedAsync($@"
+                INSERT INTO ""NotificationLogs""
+                (
+                    ""UserId"",
+                    ""PrayerDate"",
+                    ""PrayerType"",
+                    ""Status"",
+                    ""ClaimedAtUtc"",
+                    ""Attempts""
+                )
+                VALUES
+                (
+                    {userId},
+                    {prayerDate},
+                    {(int)prayerType},
+                    {pendingStatus},
+                    NOW() AT TIME ZONE 'UTC',
+                    1
+                )
+                ON CONFLICT (""UserId"", ""PrayerDate"", ""PrayerType"")
+                DO UPDATE SET
+                    ""Status"" = {pendingStatus},
+                    ""ClaimedAtUtc"" = NOW() AT TIME ZONE 'UTC',
+                    ""Attempts"" =
+                        ""NotificationLogs"".""Attempts"" + 1,
+                    ""ErrorMessage"" = NULL
+                WHERE
+                    ""NotificationLogs"".""Status"" = {failedStatus}
+                    OR
+                    (
+                        ""NotificationLogs"".""Status"" = {pendingStatus} 
+                        AND
+                        (
+                            ""NotificationLogs"".""ClaimedAtUtc"" IS NULL
+                            OR ""NotificationLogs"".""ClaimedAtUtc""
+                                < (NOW() AT TIME ZONE 'UTC')
+                                    - INTERVAL '2 minutes'
+                        )
+                    );
+            ");
 
         return affectedRows > 0;
     }
