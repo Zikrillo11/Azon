@@ -1,19 +1,18 @@
 
-using System.Security.Claims;
-using System.Text;
-using System.Threading.RateLimiting;
-
 using Azon.API.BackgroundServices;
+using Azon.API.Middleware;
 using Azon.BLL;
 using Azon.BLL.Interfaces;
 using Azon.BLL.Services;
 using Azon.DAL.DAL;
 using Azon.Shared.Settings;
-
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using System.Security.Claims;
+using System.Text;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -206,6 +205,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseMiddleware<GlobalExceptionMiddleware>();
 
 app.UseRouting();
 

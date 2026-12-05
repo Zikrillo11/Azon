@@ -1,6 +1,7 @@
 ﻿
 using Azon.BLL.Interfaces;
 using Azon.Shared.DTOs.PrayerTimeDTOs;
+using Azon.Shared.Responses;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,13 +13,11 @@ public class PrayerTimesController : ControllerBase
 {
     private readonly IPrayerTimeService _prayerTimeService;
 
-    public PrayerTimesController(
-        IPrayerTimeService prayerTimeService)
+    public PrayerTimesController(IPrayerTimeService prayerTimeService)
     {
         _prayerTimeService = prayerTimeService;
     }
 
-    // GET: api/PrayerTimes/5
     [HttpGet("{id:long}")]
     [AllowAnonymous]
     public async Task<IActionResult> GetById(long id)
@@ -26,12 +25,13 @@ public class PrayerTimesController : ControllerBase
         var result = await _prayerTimeService.GetByIdAsync(id);
 
         if (result is null)
-            return NotFound(new { message = "Namoz vaqti topilmadi." });
+            return NotFound(ApiResponse<object>.Fail(
+                "Namoz vaqti topilmadi."));
 
-        return Ok(result);
+        return Ok(ApiResponse<object>.Ok(
+            result, "Namoz vaqti muvaffaqiyatli olindi."));
     }
 
-    // GET: api/PrayerTimes/city/1/date/2026-12-03
     [HttpGet("city/{cityId:long}/date/{date}")]
     [AllowAnonymous]
     public async Task<IActionResult> GetByCityAndDate(
@@ -42,22 +42,23 @@ public class PrayerTimesController : ControllerBase
             .GetByCityAndDateAsync(cityId, date);
 
         if (result is null)
-            return NotFound(new { message = "Namoz vaqtlari topilmadi." });
+            return NotFound(ApiResponse<object>.Fail(
+                "Namoz vaqtlari topilmadi."));
 
-        return Ok(result);
+        return Ok(ApiResponse<object>.Ok(
+            result, "Namoz vaqtlari muvaffaqiyatli olindi."));
     }
 
-    // GET: api/PrayerTimes/city/1
     [HttpGet("city/{cityId:long}")]
     [AllowAnonymous]
     public async Task<IActionResult> GetByCityId(long cityId)
     {
         var result = await _prayerTimeService.GetByCityIdAsync(cityId);
 
-        return Ok(result);
+        return Ok(ApiResponse<object>.Ok(
+            result, "Shahar namoz vaqtlari muvaffaqiyatli olindi."));
     }
 
-    // GET: api/PrayerTimes/city/1/next
     [HttpGet("city/{cityId:long}/next")]
     [AllowAnonymous]
     public async Task<IActionResult> GetNextPrayer(long cityId)
@@ -65,15 +66,13 @@ public class PrayerTimesController : ControllerBase
         var result = await _prayerTimeService.GetNextPrayerAsync(cityId);
 
         if (result is null)
-            return NotFound(new
-            {
-                message = "Keyingi namozni aniqlash uchun ma'lumot topilmadi."
-            });
+            return NotFound(ApiResponse<object>.Fail(
+                "Keyingi namozni aniqlash uchun ma'lumot topilmadi."));
 
-        return Ok(result);
+        return Ok(ApiResponse<object>.Ok(
+            result, "Keyingi namoz vaqti muvaffaqiyatli olindi."));
     }
 
-    // POST: api/PrayerTimes
     [HttpPost]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Create(
@@ -84,10 +83,10 @@ public class PrayerTimesController : ControllerBase
         return CreatedAtAction(
             nameof(GetById),
             new { id = result.Id },
-            result);
+            ApiResponse<object>.Ok(
+                result, "Namoz vaqti muvaffaqiyatli yaratildi."));
     }
 
-    // PUT: api/PrayerTimes
     [HttpPut]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Update(
@@ -96,12 +95,13 @@ public class PrayerTimesController : ControllerBase
         var result = await _prayerTimeService.UpdateAsync(dto);
 
         if (result is null)
-            return NotFound(new { message = "Namoz vaqti topilmadi." });
+            return NotFound(ApiResponse<object>.Fail(
+                "Yangilanadigan namoz vaqti topilmadi."));
 
-        return Ok(result);
+        return Ok(ApiResponse<object>.Ok(
+            result, "Namoz vaqti muvaffaqiyatli yangilandi."));
     }
 
-    // DELETE: api/PrayerTimes/5
     [HttpDelete("{id:long}")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Delete(long id)
@@ -109,8 +109,10 @@ public class PrayerTimesController : ControllerBase
         var deleted = await _prayerTimeService.DeleteAsync(id);
 
         if (!deleted)
-            return NotFound(new { message = "Namoz vaqti topilmadi." });
+            return NotFound(ApiResponse<object>.Fail(
+                "O'chiriladigan namoz vaqti topilmadi."));
 
-        return NoContent();
+        return Ok(ApiResponse<object>.Ok(
+            true, "Namoz vaqti muvaffaqiyatli o'chirildi."));
     }
 }

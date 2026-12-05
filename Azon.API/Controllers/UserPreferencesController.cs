@@ -1,6 +1,7 @@
 ﻿
 using Azon.BLL.Interfaces;
 using Azon.Shared.DTOs.UserPreferenceDTOs;
+using Azon.Shared.Responses;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -12,12 +13,12 @@ namespace Azon.API.Controllers;
 [Authorize]
 public class UserPreferencesController : ControllerBase
 {
-    private readonly IUserPreferenceService _userPreferenceService;
+    private readonly IUserPreferenceService _service;
 
     public UserPreferencesController(
         IUserPreferenceService userPreferenceService)
     {
-        _userPreferenceService = userPreferenceService;
+        _service = userPreferenceService;
     }
 
     private bool IsAdmin => User.IsInRole("Admin");
@@ -25,32 +26,32 @@ public class UserPreferencesController : ControllerBase
     private long CurrentUserId =>
         long.TryParse(
             User.FindFirstValue(ClaimTypes.NameIdentifier),
-            out var userId)
-                ? userId
-                : 0;
+            out var userId) ? userId : 0;
 
-    // Barcha sozlamalarni faqat Admin ko‘radi.
     [Authorize(Roles = "Admin")]
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
-        var preferences = await _userPreferenceService.GetAllAsync();
-        return Ok(preferences);
+        var preferences = await _service.GetAllAsync();
+
+        return Ok(ApiResponse<object>.Ok(
+            preferences, "Barcha sozlamalar olindi."));
     }
 
-    // Foydalanuvchi faqat o‘z sozlamasini ko‘radi.
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetById(long id)
     {
-        var preference = await _userPreferenceService.GetByIdAsync(id);
+        var preference = await _service.GetByIdAsync(id);
 
         if (preference is null)
-            return NotFound();
+            return NotFound(ApiResponse<object>.Fail(
+                "Sozlama topilmadi."));
 
         if (!IsAdmin && preference.UserId != CurrentUserId)
             return Forbid();
 
-        return Ok(preference);
+        return Ok(ApiResponse<object>.Ok(
+            preference, "Sozlama olindi."));
     }
 
     [HttpGet("user/{userId:long}")]
@@ -59,16 +60,16 @@ public class UserPreferencesController : ControllerBase
         if (!IsAdmin && userId != CurrentUserId)
             return Forbid();
 
-        var preference = await _userPreferenceService
-            .GetByUserIdAsync(userId);
+        var preference = await _service.GetByUserIdAsync(userId);
 
         if (preference is null)
-            return NotFound();
+            return NotFound(ApiResponse<object>.Fail(
+                "Foydalanuvchi sozlamasi topilmadi."));
 
-        return Ok(preference);
+        return Ok(ApiResponse<object>.Ok(
+            preference, "Foydalanuvchi sozlamasi olindi."));
     }
 
-    // UserId token orqali olinadi.
     [HttpPost]
     public async Task<IActionResult> Create(
         [FromBody] UserPreferenceForCreateDto dto)
@@ -77,50 +78,59 @@ public class UserPreferencesController : ControllerBase
             dto.UserId = CurrentUserId;
 
         if (dto.UserId <= 0)
-            return Unauthorized();
+            return Unauthorized(ApiResponse<object>.Fail(
+                "Foydalanuvchi identifikatori noto‘g‘ri."));
 
-        var preference = await _userPreferenceService.CreateAsync(dto);
-        return Ok(preference);
+        var preference = await _service.CreateAsync(dto);
+
+        return StatusCode(
+            StatusCodes.Status201Created,
+            ApiResponse<object>.Ok(
+                preference, "Sozlama yaratildi."));
     }
 
-    // Faqat sozlama egasi yoki Admin yangilaydi.
     [HttpPut]
     public async Task<IActionResult> Update(
         [FromBody] UserPreferenceForUpdateDto dto)
     {
-        var existing = await _userPreferenceService.GetByIdAsync(dto.Id);
+        var existing = await _service.GetByIdAsync(dto.Id);
 
         if (existing is null)
-            return NotFound();
+            return NotFound(ApiResponse<object>.Fail(
+                "Yangilanadigan sozlama topilmadi."));
 
         if (!IsAdmin && existing.UserId != CurrentUserId)
             return Forbid();
 
-        var preference = await _userPreferenceService.UpdateAsync(dto);
+        var preference = await _service.UpdateAsync(dto);
 
         if (preference is null)
-            return NotFound();
+            return NotFound(ApiResponse<object>.Fail(
+                "Sozlama yangilanmadi."));
 
-        return Ok(preference);
+        return Ok(ApiResponse<object>.Ok(
+            preference, "Sozlama yangilandi."));
     }
 
-    // Faqat sozlama egasi yoki Admin o‘chiradi.
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Delete(long id)
     {
-        var existing = await _userPreferenceService.GetByIdAsync(id);
+        var existing = await _service.GetByIdAsync(id);
 
         if (existing is null)
-            return NotFound();
+            return NotFound(ApiResponse<object>.Fail(
+                "Sozlama topilmadi."));
 
         if (!IsAdmin && existing.UserId != CurrentUserId)
             return Forbid();
 
-        var deleted = await _userPreferenceService.DeleteAsync(id);
+        var deleted = await _service.DeleteAsync(id);
 
         if (!deleted)
-            return NotFound();
+            return NotFound(ApiResponse<object>.Fail(
+                "Sozlama o‘chirilmadi."));
 
-        return NoContent();
+        return Ok(ApiResponse<object>.Ok(
+            true, "Sozlama o‘chirildi."));
     }
 }
